@@ -24,6 +24,7 @@ interface SidebarProps {
   viewingStandaloneId?: string | null; // Currently viewed standalone purchase id
   onStandaloneSelect?: (purchaseId: string) => void;
   onStandaloneDuplicated?: (newListId: string, itemCount: number) => Promise<void>; // Callback when standalone is copied to new list
+  onImportReceipt?: () => void; // Open receipt import without going through a list
   isOpen?: boolean; // For mobile drawer
   onClose?: () => void; // For mobile drawer
 }
@@ -39,6 +40,7 @@ export function Sidebar({
   viewingStandaloneId = null,
   onStandaloneSelect,
   onStandaloneDuplicated,
+  onImportReceipt,
   isOpen = false,
   onClose,
 }: SidebarProps) {
@@ -395,6 +397,17 @@ export function Sidebar({
 
     return (
       <div className="h-full flex flex-col bg-white/90 dark:bg-slate-900/90 backdrop-blur-sm overflow-y-auto">
+        {onImportReceipt && (
+          <div className="p-3 border-b border-slate-200/50 dark:border-slate-800/50">
+            <Button
+              onClick={() => { onImportReceipt(); onClose?.(); }}
+              className="w-full bg-emerald-600 hover:bg-emerald-700 text-white"
+            >
+              <Receipt className="h-4 w-4 me-2" />
+              {t.importReceipt}
+            </Button>
+          </div>
+        )}
         {/* Dashboard Link Section */}
         <div className="border-b border-slate-200/50 dark:border-slate-800/50">
           {activeUserId ? (
@@ -465,6 +478,15 @@ export function Sidebar({
               <PanelRightOpen className="h-4 w-4 text-slate-600 dark:text-slate-400" />
             </button>
             <div className="w-8 border-t border-slate-200/70 dark:border-slate-700/70 my-1" />
+            {onImportReceipt && (
+              <button
+                onClick={onImportReceipt}
+                title={t.importReceipt}
+                className="p-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+              >
+                <Receipt className="h-4 w-4 text-emerald-600" />
+              </button>
+            )}
             {activeUserId && (
               <a
                 href={`/dashboard?userId=${activeUserId}`}

@@ -123,6 +123,7 @@ export default function Home() {
   const [bulkDeleting, setBulkDeleting] = useState(false);
   const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
   const [showImportReceipt, setShowImportReceipt] = useState(false);
+  const [importUnlinked, setImportUnlinked] = useState(false); // opened from sidebar: not tied to a list
   const isMobile = useIsMobile();
   // A receipt shared into the app from the Android share sheet (see app/sw.ts).
   const [sharedReceipt, setSharedReceipt] = useState<{ files?: File[]; link?: string } | null>(null);
@@ -1703,6 +1704,15 @@ export default function Home() {
         refreshTrigger={sidebarRefreshTrigger}
         isOpen={sidebarOpen}
         onClose={() => setSidebarOpen(false)}
+        onImportReceipt={() => {
+          if (activeUserId) {
+            fetchGroceryListsWithItemCount(activeUserId, true)
+              .then(all => setCompletedListsForDropdown(all.filter(l => l.completed_at)))
+              .catch(() => setCompletedListsForDropdown([]));
+          }
+          setImportUnlinked(true);
+          setShowImportReceipt(true);
+        }}
         onListTitleUpdate={async (listId: string, newTitle: string) => {
           if (!activeUserId) return;
           try {
@@ -2858,12 +2868,12 @@ export default function Home() {
       {showImportReceipt && activeUserId && (
         <ImportReceiptPanel
           userId={activeUserId}
-          preselectedListId={viewingPreviousListId}
-          activeListId={selectedListId}
+          preselectedListId={importUnlinked ? null : viewingPreviousListId}
+          activeListId={importUnlinked ? null : selectedListId}
           completedLists={completedListsForDropdown}
           initialFiles={sharedReceipt?.files}
           initialLink={sharedReceipt?.link}
-          onClose={() => { setShowImportReceipt(false); setSharedReceipt(null); }}
+          onClose={() => { setShowImportReceipt(false); setSharedReceipt(null); setImportUnlinked(false); }}
           onRecordSaved={async () => {
             if (!activeUserId) return;
             try {
