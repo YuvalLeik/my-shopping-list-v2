@@ -152,7 +152,10 @@ export async function getAreaPrices(
     return { status: 'quota', entries: [], productName: null, remaining: remaining ?? 0 };
   }
   if (!res.ok || !json?.success || !json.data) {
-    console.error(`Cheapersal API ${res.status} for ${barcode}`);
+    // Include Cheapersal's error code (e.g. 403 KEY_REVOKED vs IP_NOT_ALLOWED) so CI logs say why.
+    const apiError = (json as { error?: { code?: string; message?: string } } | null)?.error;
+    const detail = apiError ? ` ${apiError.code ?? ''}: ${apiError.message ?? ''}` : '';
+    console.error(`Cheapersal API ${res.status} for ${barcode}${detail}`);
     return { status: 'error', entries: [], productName: null, remaining };
   }
 
