@@ -45,3 +45,6 @@ public/sw*
 public/swe-worker*
 
 .vercel
+
+# local price-refresh logs
+/logs
