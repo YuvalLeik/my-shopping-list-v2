@@ -4,6 +4,7 @@ import { useRef, useState } from 'react';
 import Link from 'next/link';
 import { ExternalLink, Loader2 } from 'lucide-react';
 import { toast } from 'sonner';
+import { apiFetch } from '@/lib/apiFetch';
 
 interface Props {
   userId: string;
@@ -34,7 +35,7 @@ export function OnlineCartPanel({ userId, listId, pendingCount }: Props) {
     // it at Shufersal once the link is ready.
     const tab = window.open('about:blank', '_blank');
     try {
-      const res = await fetch('/api/list-export', {
+      const res = await apiFetch('/api/list-export', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId, listId }),

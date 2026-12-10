@@ -1,13 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { createListExportToken, listExportConfigured, verifyListExportToken } from '@/lib/listExportToken';
+import { requireFamily } from '@/lib/serverAuth';
+import { allowRequest } from '@/lib/rateLimit';
 
 /**
  * Read-only hand-off of a shopping list to the "fill my Shufersal cart"
  * browser extension.
  *
- *   POST { userId, listId }  -> { token, expiresAt }   (called by the app)
- *   GET  ?t=<token>          -> { title, items }       (called by the extension)
+ *   POST { userId, listId }  -> { token, expiresAt }   (the app; signed-in family only)
+ *   GET  ?t=<token>          -> { title, items }       (extension / phone bookmark; the token is the only key)
  *
  * The token expires after 10 minutes and only reads names, quantities and
  * saved barcodes of what is still to buy on that one list.
@@ -25,6 +27,11 @@ const SHUFERSAL_ORIGIN = 'https://www.shufersal.co.il';
 const normalize = (name: string) => name.trim().toLowerCase().replace(/\s+/g, ' ');
 
 export async function POST(request: NextRequest) {
+  const auth = await requireFamily(request);
+  if (auth instanceof NextResponse) return auth;
+  if (!allowRequest(`list-export:${auth.authUserId}`, 60)) {
+    return NextResponse.json({ error: 'Too many requests' }, { status: 429, headers: noStore });
+  }
   if (!listExportConfigured()) {
     return NextResponse.json({ error: 'Not configured' }, { status: 503, headers: noStore });
   }
