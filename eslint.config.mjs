@@ -16,6 +16,10 @@ const eslintConfig = defineConfig([
     "public/sw.js",
     // Other Claude Code sessions' worktrees.
     ".claude/**",
+    // Chrome extension + phone bookmark script: plain browser scripts,
+    // checked by extension/shufersal-cart/*.test.cjs.
+    "extension/**",
+    "public/shufersal-fill.js",
   ]),
   {
     // New React Compiler rules shipped with eslint-config-next 16.4. They flag

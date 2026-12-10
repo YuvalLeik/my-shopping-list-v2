@@ -8,9 +8,11 @@ import type { GroceryItem } from '@/lib/groceryItems';
 import type { DailyPriceRecommendationResult } from '@/lib/analytics';
 import { CategoryGroup, CollapseAllButton } from '@/components/CategoryGroup';
 import { CheapestStoreBanner } from '@/components/CheapestStoreBanner';
+import { OnlineCartPanel } from '@/components/OnlineCartPanel';
 import { groupItemsByCategory, useCollapsedCategories } from '@/lib/categoryGroups';
 
 interface ShoppingViewProps {
+  userId: string;
   listId: string | null;
   items: GroceryItem[];
   listTitle: string;
@@ -127,6 +129,7 @@ function ShoppingItemRow({
 }
 
 export default function ShoppingView({
+  userId,
   listId,
   items,
   listTitle,
@@ -218,6 +221,11 @@ export default function ShoppingView({
             onRefresh={onRefreshPrices}
             compact
           />
+        )}
+
+        {/* Or skip the trip: fill the Shufersal Online cart from what's left */}
+        {listId && pending.length > 0 && (
+          <OnlineCartPanel userId={userId} listId={listId} pendingCount={pending.length} />
         )}
       </div>
 

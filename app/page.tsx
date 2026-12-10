@@ -1873,6 +1873,7 @@ export default function Home() {
             <>
             {uiMode === 'shop' && (
               <ShoppingView
+                userId={activeUserId}
                 listId={selectedListId}
                 items={items}
                 listTitle={listTitle}
