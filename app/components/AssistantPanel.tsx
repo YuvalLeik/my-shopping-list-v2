@@ -14,6 +14,7 @@ import { suggestCategory } from '@/lib/autoCategory';
 import { useSpeechInput } from '@/lib/useSpeechInput';
 import { t } from '@/lib/translations';
 import { toast } from 'sonner';
+import { apiFetch } from '@/lib/apiFetch';
 
 interface AssistantPanelProps {
   userId: string | null;
@@ -113,7 +114,7 @@ export function AssistantPanel({ userId, selectedListId, currentListItems = [], 
       const planned = messages.flatMap((m) => (m.proposal && !m.applied
         ? m.proposal.add.filter((a) => !m.off?.has(`add:${a.name}`)).map((a) => a.name)
         : []));
-      const res = await fetch('/api/list-assistant', {
+      const res = await apiFetch('/api/list-assistant', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         signal: AbortSignal.timeout(45_000),

@@ -175,8 +175,9 @@ export async function getListSuggestions(
  */
 export async function getUsualSpend(userId: string, now: Date = new Date()): Promise<number | null> {
   const since = new Date(now.getTime() - HISTORY_DAYS * DAY).toISOString();
-  const { data } = await supabase.from('purchase_records').select('total_amount')
+  const { data, error: qErr1 } = await supabase.from('purchase_records').select('total_amount')
     .eq('local_user_id', userId).gte('created_at', since).gt('total_amount', 50);
+  if (qErr1) throw new Error(qErr1.message);
   const totals = (data || []).map((r) => Number(r.total_amount)).filter((n) => Number.isFinite(n));
   return totals.length >= 3 ? Math.round(median(totals)) : null;
 }

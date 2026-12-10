@@ -88,6 +88,10 @@ export async function createPurchaseRecord(input: CreatePurchaseRecordInput): Pr
       .select();
 
     if (itemsError) {
+      // Don't leave an empty record behind: the user will retry, and a
+      // leftover would show up as a duplicate purchase on the dashboard.
+      const { error: cleanupError } = await supabase.from('purchase_records').delete().eq('id', record.id);
+      if (cleanupError) console.error('Failed to remove incomplete purchase record', record.id, cleanupError.message);
       throw new Error(`Failed to insert purchase items: ${itemsError.message}`);
     }
 
@@ -293,16 +297,18 @@ export async function autoMatchPurchaseToGroceryItems(
   purchaseRecordId: string,
   groceryListId: string,
 ): Promise<number> {
-  const { data: groceryItems } = await supabase
+  const { data: groceryItems, error: qErr1 } = await supabase
     .from('grocery_items')
     .select('id, name')
     .eq('list_id', groceryListId);
+  if (qErr1) throw new Error(qErr1.message);
   if (!groceryItems?.length) return 0;
 
-  const { data: purchaseItems } = await supabase
+  const { data: purchaseItems, error: qErr2 } = await supabase
     .from('purchase_items')
     .select('id, name, quantity, unit_price, total_price')
     .eq('purchase_record_id', purchaseRecordId);
+  if (qErr2) throw new Error(qErr2.message);
   if (!purchaseItems?.length) return 0;
 
   const groceryByNorm = new Map<string, string>();

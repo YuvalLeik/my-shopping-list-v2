@@ -3,6 +3,7 @@ import { lookup } from 'dns/promises';
 import { isIP } from 'net';
 import { parseReceiptWithAI, findDateInText, PARSE_BUDGET_MS } from '@/lib/geminiReceiptParser';
 import { parsePdfBuffer } from '@/lib/receiptIngest';
+import { requireFamily, publicError } from '@/lib/serverAuth';
 
 // Digital receipts arrive as links by SMS/WhatsApp (Weezmo, chain sites…).
 // Fetch the link server-side and parse whatever it serves: a PDF directly,
@@ -14,7 +15,7 @@ const MAX_BYTES = 10 * 1024 * 1024;
 const UA = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126 Mobile Safari/537.36';
 
 function isPrivateAddress(ip: string): boolean {
-  if (ip === '::1' || ip.startsWith('fc') || ip.startsWith('fd') || ip.startsWith('fe80')) return true;
+  if (ip === '::' || ip === '::1' || /^0*:(0*:)*0*1?$/.test(ip) || ip.startsWith('fc') || ip.startsWith('fd') || ip.startsWith('fe80')) return true;
   const v4 = ip.startsWith('::ffff:') ? ip.slice(7) : ip;
   if (isIP(v4) !== 4) return false;
   const [a, b] = v4.split('.').map(Number);
@@ -51,10 +52,25 @@ async function fetchPublic(raw: string): Promise<{ res: Response; url: URL }> {
   throw new Error('יותר מדי הפניות');
 }
 
+/** Reads the body but stops as soon as it passes MAX_BYTES (never buffers more). */
 async function readLimited(res: Response): Promise<Buffer> {
-  const buf = Buffer.from(await res.arrayBuffer());
-  if (buf.length > MAX_BYTES) throw new Error('הקובץ גדול מדי');
-  return buf;
+  const declared = Number(res.headers.get('content-length') || 0);
+  if (declared > MAX_BYTES) throw new Error('הקובץ גדול מדי');
+  if (!res.body) return Buffer.alloc(0);
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_BYTES) {
+      await reader.cancel().catch(() => {});
+      throw new Error('הקובץ גדול מדי');
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks);
 }
 
 const isPdf = (res: Response, buf: Buffer) =>
@@ -82,14 +98,21 @@ function htmlToText(html: string): string {
 }
 
 export async function POST(request: NextRequest) {
+  const auth = await requireFamily(request);
+  if (auth instanceof NextResponse) return auth;
   // The link fetch (up to 15s/hop) also comes out of the parse budget.
   const deadline = Date.now() + PARSE_BUDGET_MS;
   let link: string;
   let candidateNames: string[] = [];
   try {
     const body = await request.json();
-    link = String(body?.url ?? '').trim();
-    if (Array.isArray(body?.candidates)) candidateNames = body.candidates.filter((n: unknown) => typeof n === 'string');
+    link = String(body?.url ?? '').trim().slice(0, 4000);
+    if (Array.isArray(body?.candidates)) {
+      candidateNames = body.candidates
+        .filter((n: unknown): n is string => typeof n === 'string')
+        .map((n: string) => n.slice(0, 80))
+        .slice(0, 500);
+    }
   } catch {
     return NextResponse.json({ success: false, error: 'Invalid JSON' }, { status: 400 });
   }
@@ -130,8 +153,9 @@ export async function POST(request: NextRequest) {
     }
     return NextResponse.json({ success: true, data: { ...parsed, rawText: text.slice(0, 20000) } });
   } catch (err) {
+    console.error('receipt-from-link failed', err);
     return NextResponse.json(
-      { success: false, error: err instanceof Error ? err.message : 'שגיאה בטעינת הקישור' },
+      { success: false, error: publicError(err, 'שגיאה בטעינת הקישור') },
       { status: 422 }
     );
   }

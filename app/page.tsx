@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { fetchGroceryLists, fetchGroceryListsWithItemCount, createGroceryList, deleteGroceryList, markListAsCompleted, updateGroceryListTitle, getGroceryListById, updateListTotalCost, updateListStatus, GroceryList } from '@/lib/groceryLists';
 import ShoppingView from '@/components/ShoppingView';
 import { fetchPurchaseRecordsByListId, fetchStandalonePurchaseRecords, deletePurchaseRecord, PurchaseRecordWithItems } from '@/lib/purchaseRecords';
-import { fetchGroceryItems, createGroceryItem, deleteGroceryItem, updateGroceryItem, getAllItemNames, getItemCategoryByName, GroceryItem } from '@/lib/groceryItems';
+import { fetchGroceryItems, createGroceryItem, deleteGroceryItem, updateGroceryItem, incrementGroceryItemQuantity, getAllItemNames, getItemCategoryByName, GroceryItem } from '@/lib/groceryItems';
 import { uploadItemImage } from '@/lib/storage';
 import { getShoppingItemByName, upsertShoppingItemImageByName, normalizeItemName, upsertShoppingItemToCatalog, forceUpdateShoppingItemByName } from '@/lib/shoppingItems';
 import { Button } from '@/components/ui/button';
@@ -58,6 +58,7 @@ import { parseBulkItems, splitQuantity } from '@/lib/bulkAdd';
 import { rankItemNames, matchFamilyItem } from '@/lib/itemSearch';
 import { CategoryGroup, CollapseAllButton } from '@/components/CategoryGroup';
 import { groupItemsByCategory, useCollapsedCategories } from '@/lib/categoryGroups';
+import { apiFetch } from '@/lib/apiFetch';
 
 export default function Home() {
   const [activeUserId, setActiveUserId] = useState<string | null>(null);
@@ -366,7 +367,7 @@ export default function Home() {
     if (!names.length) return;
     setPriceRefreshing(true);
     try {
-      const res = await fetch('/api/refresh-prices', {
+      const res = await apiFetch('/api/refresh-prices', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ userId: activeUserId, items: names }),
@@ -970,7 +971,11 @@ export default function Home() {
     }
   };
 
+  // Clicking quickly through past lists: only the latest click may fill the view.
+  const selectedListRef = useRef<string | null>(null);
   const handleListSelect = (listId: string) => {
+    selectedListRef.current = listId;
+    const isCurrent = () => selectedListRef.current === listId;
     setViewingPreviousListId(listId);
     setViewingStandalonePurchaseId(null);
     setViewingStandalonePurchase(null);
@@ -980,25 +985,26 @@ export default function Home() {
     // Load list meta (title, total_cost) and items for the previous list
     if (activeUserId) {
       getGroceryListById(listId, activeUserId)
-        .then(meta => setPreviousListMeta(meta))
-        .catch(() => setPreviousListMeta(null));
+        .then(meta => { if (isCurrent()) setPreviousListMeta(meta); })
+        .catch(() => { if (isCurrent()) setPreviousListMeta(null); });
       // Load linked purchase records
       fetchPurchaseRecordsByListId(listId, activeUserId)
-        .then(records => setPreviousListPurchases(records))
-        .catch(() => setPreviousListPurchases([]));
+        .then(records => { if (isCurrent()) setPreviousListPurchases(records); })
+        .catch(() => { if (isCurrent()) setPreviousListPurchases([]); });
     }
     setLoadingPreviousItems(true);
-    fetchGroceryItems(listId)
+    fetchGroceryItems(listId, activeUserId ?? undefined)
       .then(items => {
-        setPreviousListItems(items);
+        if (isCurrent()) setPreviousListItems(items);
       })
       .catch(err => {
+        if (!isCurrent()) return;
         toast.error(t.failedToLoadItems, {
           description: err instanceof Error ? err.message : 'Unknown error',
         });
       })
       .finally(() => {
-        setLoadingPreviousItems(false);
+        if (isCurrent()) setLoadingPreviousItems(false);
       });
   };
 
@@ -1201,7 +1207,7 @@ export default function Home() {
 
     setUpdatingItemId(item.id);
     try {
-      const updatedItem = await updateGroceryItem(item.id, { quantity: newQuantity });
+      const updatedItem = await incrementGroceryItemQuantity(item.id, newQuantity - item.quantity);
       setItems((prev) => [updatedItem, ...prev.filter(i => i.id !== updatedItem.id)]);
     } catch (err) {
       toast.error(t.failedToAddItem, {
@@ -1376,7 +1382,7 @@ export default function Home() {
     const norm = normalizeItemName(item.name);
     setBusyCatalogNames((prev) => new Set(prev).add(norm));
     try {
-      const updatedItem = await updateGroceryItem(item.id, { quantity: target });
+      const updatedItem = await incrementGroceryItemQuantity(item.id, target - item.quantity);
       setItems((prev) => [updatedItem, ...prev.filter((i) => i.id !== updatedItem.id)]);
     } catch (err) {
       toast.error(t.failedToAddItem, {

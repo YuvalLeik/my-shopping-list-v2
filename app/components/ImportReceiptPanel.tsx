@@ -17,6 +17,7 @@ import { uploadReceiptImage } from '@/lib/storage';
 import { upsertUserItemBarcode } from '@/lib/userItemBarcodes';
 import { compressImage } from '@/lib/imageCompress';
 import { supabase } from '@/lib/supabase';
+import { apiFetch } from '@/lib/apiFetch';
 
 interface ImportReceiptPanelProps {
   userId: string;
@@ -185,7 +186,7 @@ export function ImportReceiptPanel({
   const postForm = async (formData: FormData): Promise<ParseResponse> => {
     formData.append('userId', userId);
     formData.append('candidates', JSON.stringify(await candidateNames()));
-    const res = await fetch('/api/receipt-parse', { method: 'POST', body: formData, signal: AbortSignal.timeout(CLIENT_TIMEOUT_MS) });
+    const res = await apiFetch('/api/receipt-parse', { method: 'POST', body: formData, signal: AbortSignal.timeout(CLIENT_TIMEOUT_MS) });
     const json = await res.json().catch(() => ({ success: false, error: `שגיאת שרת (${res.status})` }));
     if (!json.success) throw new Error(json.error || 'Parse failed');
     return json.data;
@@ -256,7 +257,7 @@ export function ImportReceiptPanel({
     setRetry(() => () => handleLinkSubmit(value));
     setSource('pdf_upload');
     try {
-      const res = await fetch('/api/receipt-from-link', {
+      const res = await apiFetch('/api/receipt-from-link', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url: value, candidates: await candidateNames() }),
@@ -288,7 +289,7 @@ export function ImportReceiptPanel({
     setRetry(() => () => handlePasteSubmit());
     setSource('copy_paste');
     try {
-      const res = await fetch('/api/receipt-parse', {
+      const res = await apiFetch('/api/receipt-parse', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ rawText: pasteText, candidates: await candidateNames() }),
@@ -334,7 +335,7 @@ export function ImportReceiptPanel({
         totalPrice: item.totalPrice,
       }));
 
-      const res = await fetch('/api/purchase-records', {
+      const res = await apiFetch('/api/purchase-records', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

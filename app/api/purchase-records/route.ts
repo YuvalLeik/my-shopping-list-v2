@@ -1,15 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createPurchaseRecord, fetchPurchaseRecords, fetchPurchaseRecordsByListId } from '@/lib/purchaseRecords';
+import { requireFamily } from '@/lib/serverAuth';
+
+const MAX_ITEMS = 400;
 
 export async function POST(request: NextRequest) {
+  const auth = await requireFamily(request);
+  if (auth instanceof NextResponse) return auth;
   try {
     const body = await request.json();
     const { userId, groceryListId, storeName, purchaseDate, totalAmount, source, receiptImageUrl, rawText, items } = body;
 
-    if (!userId) {
+    if (!userId || typeof userId !== 'string') {
       return NextResponse.json({ success: false, error: 'userId is required' }, { status: 400 });
     }
-    if (!items || !Array.isArray(items)) {
+    if (!items || !Array.isArray(items) || items.length > MAX_ITEMS) {
       return NextResponse.json({ success: false, error: 'items array is required' }, { status: 400 });
     }
 
@@ -21,20 +26,20 @@ export async function POST(request: NextRequest) {
       totalAmount: totalAmount != null ? totalAmount : null,
       source: source || 'copy_paste',
       receiptImageUrl: receiptImageUrl || null,
-      rawText: rawText || null,
+      rawText: typeof rawText === 'string' ? rawText.slice(0, 60_000) : null,
       items,
     });
 
     return NextResponse.json({ success: true, data: record });
   } catch (error) {
-    if (error instanceof Error) {
-      return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-    }
-    return NextResponse.json({ success: false, error: 'Unknown error' }, { status: 500 });
+    console.error('purchase-records POST failed', error);
+    return NextResponse.json({ success: false, error: 'שמירת הקנייה נכשלה. נסו שוב.' }, { status: 500 });
   }
 }
 
 export async function GET(request: NextRequest) {
+  const auth = await requireFamily(request);
+  if (auth instanceof NextResponse) return auth;
   try {
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get('userId');
@@ -44,18 +49,13 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ success: false, error: 'userId is required' }, { status: 400 });
     }
 
-    let records;
-    if (listId) {
-      records = await fetchPurchaseRecordsByListId(listId, userId);
-    } else {
-      records = await fetchPurchaseRecords(userId);
-    }
+    const records = listId
+      ? await fetchPurchaseRecordsByListId(listId, userId)
+      : await fetchPurchaseRecords(userId);
 
     return NextResponse.json({ success: true, data: records });
   } catch (error) {
-    if (error instanceof Error) {
-      return NextResponse.json({ success: false, error: error.message }, { status: 500 });
-    }
-    return NextResponse.json({ success: false, error: 'Unknown error' }, { status: 500 });
+    console.error('purchase-records GET failed', error);
+    return NextResponse.json({ success: false, error: 'טעינת הקניות נכשלה' }, { status: 500 });
   }
 }

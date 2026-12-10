@@ -32,15 +32,17 @@ export async function getCatalogWithMeta(userId: string): Promise<CatalogEntry[]
 
   // Frequency: how many times each item appeared across all of the user's lists
   const frequencyByName = new Map<string, number>();
-  const { data: lists } = await supabase
+  const { data: lists, error: qErr1 } = await supabase
     .from('grocery_lists')
     .select('id')
     .eq('local_user_id', userId);
+  if (qErr1) throw new Error(qErr1.message);
   if (lists?.length) {
-    const { data: items } = await supabase
+    const { data: items, error: qErr2 } = await supabase
       .from('grocery_items')
       .select('name')
       .in('list_id', lists.map((l) => l.id));
+    if (qErr2) throw new Error(qErr2.message);
     if (items) {
       for (const item of items) {
         const norm = normalize(item.name);
@@ -50,10 +52,11 @@ export async function getCatalogWithMeta(userId: string): Promise<CatalogEntry[]
   }
 
   // Receipt purchases also count toward frequency
-  const { data: priceRows } = await supabase
+  const { data: priceRows, error: qErr3 } = await supabase
     .from('item_prices')
     .select('item_name')
     .eq('local_user_id', userId);
+  if (qErr3) throw new Error(qErr3.message);
   if (priceRows) {
     for (const row of priceRows) {
       const norm = normalize(row.item_name);
@@ -70,11 +73,12 @@ export async function getCatalogWithMeta(userId: string): Promise<CatalogEntry[]
   const { preferredChains } = await getUserChainPrefs(userId);
   const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() - 7);
-  const { data: marketRows } = await supabase
+  const { data: marketRows, error: qErr4 } = await supabase
     .from('market_price_comparisons')
     .select('item_name, chain_name, price, promo_price')
     .eq('local_user_id', userId)
     .gte('fetched_at', cutoff.toISOString());
+  if (qErr4) throw new Error(qErr4.message);
   if (marketRows) {
     for (const row of marketRows) {
       const chain = chainFamily(row.chain_name, preferredChains);

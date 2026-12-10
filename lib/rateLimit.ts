@@ -16,9 +16,3 @@ export function allowRequest(key: string, maxPerDay: number): boolean {
   c.count++;
   return true;
 }
-
-/** Caller identity for rate limiting: the user id when given, else the client IP. */
-export function rateKey(request: Request, userId?: unknown): string {
-  if (typeof userId === 'string' && userId) return `u:${userId}`;
-  return `ip:${request.headers.get('x-forwarded-for')?.split(',')[0].trim() || 'unknown'}`;
-}

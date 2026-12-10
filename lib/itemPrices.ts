@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { exactLike } from './likePattern';
 
 export interface PricePoint {
   date: string;
@@ -72,7 +73,7 @@ export async function getItemPriceHistory(
     .from('item_prices')
     .select('purchase_date, price, unit_price, store_name')
     .eq('local_user_id', userId)
-    .ilike('item_name', itemName.trim().toLowerCase())
+    .ilike('item_name', exactLike(itemName.trim()).toLowerCase())
     .order('purchase_date', { ascending: true })
     .limit(limit);
 
@@ -94,11 +95,12 @@ async function getItemNameVariants(userId: string, itemName: string): Promise<st
   const trimmed = itemName.trim();
   const variants = [trimmed];
 
-  const { data } = await supabase
+  const { data, error: qErr1 } = await supabase
     .from('item_aliases')
     .select('alias_name')
     .eq('local_user_id', userId)
-    .ilike('canonical_name', trimmed);
+    .ilike('canonical_name', exactLike(trimmed));
+  if (qErr1) throw new Error(qErr1.message);
 
   if (data) {
     for (const row of data) {
@@ -156,10 +158,11 @@ export async function getItemAveragePrices(
   if (itemNames.length === 0) return result;
 
   // Fetch all aliases for this user to build a reverse mapping
-  const { data: aliasData } = await supabase
+  const { data: aliasData, error: qErr2 } = await supabase
     .from('item_aliases')
     .select('canonical_name, alias_name')
     .eq('local_user_id', userId);
+  if (qErr2) throw new Error(qErr2.message);
 
   // Build mapping: receipt name (lowercase) → canonical name (lowercase)
   const aliasToCanonical = new Map<string, string>();
@@ -242,7 +245,7 @@ export async function getStorePriceComparison(
     .from('item_prices')
     .select('store_name, unit_price, purchase_date')
     .eq('local_user_id', userId)
-    .ilike('item_name', itemName.trim().toLowerCase())
+    .ilike('item_name', exactLike(itemName.trim()).toLowerCase())
     .not('store_name', 'is', null)
     .order('purchase_date', { ascending: false });
 

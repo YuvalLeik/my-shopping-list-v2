@@ -64,10 +64,11 @@ export function similarity(a: string, b: string): number {
 }
 
 async function barcodeIndex(userId: string): Promise<Map<string, string>> {
-  const { data } = await supabase
+  const { data, error: qErr1 } = await supabase
     .from('user_item_barcodes')
     .select('item_name, barcode')
     .eq('local_user_id', userId);
+  if (qErr1) throw new Error(qErr1.message);
   const map = new Map<string, string>();
   for (const r of data || []) if (r.barcode) map.set(String(r.barcode), r.item_name);
   return map;

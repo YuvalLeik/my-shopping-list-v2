@@ -1,25 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createLocalUser } from '@/lib/localUsers';
+import { requireFamily } from '@/lib/serverAuth';
 
-// Utility endpoint for adding a family member profile.
-// Requires the CRON_SECRET so random visitors can't create users:
-//   GET /api/add-user?name=<user name>&secret=<CRON_SECRET>
-export async function GET(request: NextRequest) {
+// Adds a family member profile. Only a signed-in family member can call it:
+//   POST /api/add-user  { "name": "<user name>" }   (with the session token)
+export async function POST(request: NextRequest) {
+  const auth = await requireFamily(request);
+  if (auth instanceof NextResponse) return auth;
   try {
-    const secret = request.nextUrl.searchParams.get('secret');
-    if (!process.env.CRON_SECRET || secret !== process.env.CRON_SECRET) {
-      return NextResponse.json(
-        { success: false, error: 'Unauthorized' },
-        { status: 401 }
-      );
-    }
-
-    const userName = request.nextUrl.searchParams.get('name')?.trim();
+    const body = await request.json().catch(() => ({}));
+    const userName = typeof body?.name === 'string' ? body.name.trim().slice(0, 60) : '';
     if (!userName) {
-      return NextResponse.json(
-        { success: false, error: 'Missing "name" query parameter' },
-        { status: 400 }
-      );
+      return NextResponse.json({ success: false, error: 'Missing "name"' }, { status: 400 });
     }
 
     // createLocalUser returns the existing user if the name is already taken
@@ -27,19 +19,10 @@ export async function GET(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      user: {
-        id: user.id,
-        name: user.name,
-        created_at: user.created_at,
-      },
+      user: { id: user.id, name: user.name, created_at: user.created_at },
     });
   } catch (error) {
-    return NextResponse.json(
-      {
-        success: false,
-        error: error instanceof Error ? error.message : 'Unknown error occurred',
-      },
-      { status: 500 }
-    );
+    console.error('add-user failed', error);
+    return NextResponse.json({ success: false, error: 'הוספת המשתמש נכשלה' }, { status: 500 });
   }
 }

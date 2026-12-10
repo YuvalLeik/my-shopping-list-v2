@@ -1,4 +1,6 @@
 import { supabase } from './supabase';
+import { exactLike } from './likePattern';
+import { fetchAllRows } from './queryAll';
 import { upsertShoppingItemToCatalog } from './shoppingItems';
 
 export interface GroceryItem {
@@ -87,7 +89,7 @@ export async function getItemCategoryByName(itemName: string, userId: string): P
     const { data, error } = await supabase
       .from('shopping_items')
       .select('category')
-      .ilike('name', itemName.trim())
+      .ilike('name', exactLike(itemName.trim()))
       .not('category', 'is', null)
       .order('created_at', { ascending: false })
       .limit(1);
@@ -131,6 +133,19 @@ export async function updateGroceryItem(
   return data;
 }
 
+/** Adds delta to the quantity in one database step (min 1), so concurrent taps from two phones both count. */
+export async function incrementGroceryItemQuantity(itemId: string, delta: number): Promise<GroceryItem> {
+  const { data, error } = await supabase
+    .rpc('increment_item_quantity', { p_item_id: itemId, p_delta: delta })
+    .single<GroceryItem>();
+
+  if (error || !data) {
+    throw new Error(`Failed to update quantity: ${error?.message ?? 'item not found'}`);
+  }
+
+  return data;
+}
+
 export async function fetchGroceryItemById(itemId: string): Promise<GroceryItem> {
   const { data, error } = await supabase
     .from('grocery_items')
@@ -146,14 +161,13 @@ export async function fetchGroceryItemById(itemId: string): Promise<GroceryItem>
 export async function getAllItemNames(userId: string): Promise<string[]> {
   void userId; // Reserved for future per-user filtering
   // Use global shopping_items catalog (not filtered by user_id)
-  const { data, error } = await supabase
+  // All rows, not just the first 1000 (the catalog grows with every receipt).
+  const data = await fetchAllRows<{ name: string }>((from, to) => supabase
     .from('shopping_items')
     .select('name')
-    .order('created_at', { ascending: false });
-
-  if (error) {
-    throw new Error(`Failed to fetch item names: ${error.message}`);
-  }
+    .order('created_at', { ascending: false })
+    .order('id')
+    .range(from, to));
 
   if (!data || data.length === 0) {
     return [];

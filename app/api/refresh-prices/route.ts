@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { supabase } from '@/lib/supabase';
 import { refreshUserPrices } from '@/lib/priceRefresh';
+import { requireFamily } from '@/lib/serverAuth';
+import { allowRequest } from '@/lib/rateLimit';
+
+/** Cheapersal's free plan is ~100 requests/day; cap manual refreshes per person. */
+const MAX_CALLS_PER_DAY = 10;
 
 // In-app "refresh prices for this list". Small budget, and items priced in
 // the last day are skipped, so repeated taps can't drain the daily quota.
@@ -11,6 +16,11 @@ export const dynamic = 'force-dynamic';
 export const maxDuration = 30;
 
 export async function POST(request: NextRequest) {
+  const auth = await requireFamily(request);
+  if (auth instanceof NextResponse) return auth;
+  if (!allowRequest(`refresh:${auth.authUserId}`, MAX_CALLS_PER_DAY)) {
+    return NextResponse.json({ error: 'Daily limit reached' }, { status: 429 });
+  }
   let userId: string | undefined;
   let items: string[] = [];
   try {

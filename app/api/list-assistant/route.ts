@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { allowRequest, rateKey } from '@/lib/rateLimit';
+import { allowRequest } from '@/lib/rateLimit';
+import { requireFamily } from '@/lib/serverAuth';
 
 // The list assistant: one small Gemini call per user message. The client sends
 // a compact context (current list + the family's usual items); the model
@@ -111,6 +112,8 @@ async function callModel(model: (typeof MODELS)[number], parts: { text: string }
 }
 
 export async function POST(request: NextRequest) {
+  const auth = await requireFamily(request);
+  if (auth instanceof NextResponse) return auth;
   const apiKey = process.env.GOOGLE_GEMINI_API_KEY;
   if (!apiKey) return NextResponse.json({ success: false, error: 'העוזר לא מוגדר (חסר מפתח AI)' }, { status: 503 });
 
@@ -123,7 +126,7 @@ export async function POST(request: NextRequest) {
 
   const message = str(body.message, MAX_MESSAGE);
   if (!message) return NextResponse.json({ success: false, error: 'כתבו מה צריך' }, { status: 400 });
-  if (!allowRequest(rateKey(request, body.userId), MAX_PER_DAY)) {
+  if (!allowRequest(`assistant:${auth.authUserId}`, MAX_PER_DAY)) {
     return NextResponse.json({ success: false, error: 'הגעתם למגבלת השאלות היומית לעוזר. נסו שוב מחר.' }, { status: 429 });
   }
 
@@ -172,7 +175,7 @@ export async function POST(request: NextRequest) {
     }
   }
   return NextResponse.json(
-    { success: false, error: `העוזר לא זמין כרגע. נסו שוב. (${lastError instanceof Error ? lastError.message : 'error'})` },
+    { success: false, error: 'העוזר לא זמין כרגע. נסו שוב.' },
     { status: 502 },
   );
 }

@@ -92,6 +92,8 @@ export function Dashboard({ userId }: DashboardProps) {
   const [categorySpend, setCategorySpend] = useState<SpendingByCategory[]>([]);
   const [missingByStore, setMissingByStore] = useState<StoreMissingStats[]>([]);
   const [topItemTrend, setTopItemTrend] = useState<{ name: string; points: PricePoint[] } | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   const { resolvedTheme } = useTheme();
   const isDark = resolvedTheme === 'dark';
@@ -153,17 +155,17 @@ export function Dashboard({ userId }: DashboardProps) {
         }
       } catch (error) {
         console.error('Failed to load dashboard stats:', error);
-        if (!cancelled) {
-          setStats({ totalPurchasedItems: 0, totalCompletedLists: 0, avgItemsPerList: 0, totalSpending: 0 });
-        }
+        // Show an error with "retry", not zeros that look like real numbers.
+        if (!cancelled) setLoadFailed(true);
       } finally {
         if (!cancelled) setLoading(false);
       }
     }
 
+    setLoadFailed(false);
     loadStats();
     return () => { cancelled = true; };
-  }, [userId]);
+  }, [userId, reloadKey]);
 
   if (!userId) {
     return (
@@ -181,6 +183,21 @@ export function Dashboard({ userId }: DashboardProps) {
       <div className="p-8 flex flex-col items-center justify-center gap-3">
         <Loader2 className="h-8 w-8 animate-spin text-indigo-600 dark:text-indigo-400" />
         <span className="text-slate-600 dark:text-slate-400">{t.dashboardLoading}</span>
+      </div>
+    );
+  }
+
+  if (loadFailed) {
+    return (
+      <div className="p-8 flex flex-col items-center justify-center gap-3 text-center">
+        <p className="text-slate-700 dark:text-slate-300">לא הצלחנו לטעון את הנתונים. בדקו את החיבור לאינטרנט.</p>
+        <button
+          type="button"
+          onClick={() => setReloadKey((k) => k + 1)}
+          className="rounded-md border border-slate-300 dark:border-slate-600 px-4 py-2 text-sm hover:bg-slate-50 dark:hover:bg-slate-800"
+        >
+          נסו שוב
+        </button>
       </div>
     );
   }

@@ -2,6 +2,7 @@ import { getItemCategoryByName } from '@/lib/groceryItems';
 import { guessCategoryByKeywords } from '@/lib/categoryKeywords';
 import { upsertShoppingItemToCatalog } from '@/lib/shoppingItems';
 import { UNCATEGORIZED } from '@/lib/categoryGroups';
+import { apiFetch } from './apiFetch';
 
 export type CategorySource = 'history' | 'keywords' | 'ai';
 
@@ -38,7 +39,7 @@ export async function suggestCategory(
 export async function categorizeWithAI(names: string[]): Promise<Record<string, string>> {
   if (names.length === 0) return {};
   try {
-    const res = await fetch('/api/categorize', {
+    const res = await apiFetch('/api/categorize', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ names }),

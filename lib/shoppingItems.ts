@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { exactLike } from './likePattern';
 
 export interface ShoppingItemCatalog {
   id: string;
@@ -28,7 +29,7 @@ export async function getShoppingItemByName(name: string): Promise<ShoppingItemC
     const { data, error } = await supabase
       .from('shopping_items')
       .select('id, name, image_url, category')
-      .ilike('name', normalizedName)
+      .ilike('name', exactLike(normalizedName))
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -198,7 +199,7 @@ export async function upsertShoppingItemToCatalog(
     const { data: existing, error: findError } = await supabase
       .from('shopping_items')
       .select('id, category, image_url')
-      .ilike('name', normalizedName)
+      .ilike('name', exactLike(normalizedName))
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -281,7 +282,7 @@ export async function forceUpdateShoppingItemByName(
     const { data: existing } = await supabase
       .from('shopping_items')
       .select('id')
-      .ilike('name', normalizedName)
+      .ilike('name', exactLike(normalizedName))
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -324,11 +325,12 @@ export async function getCategories(): Promise<string[]> {
     }
 
     // Also add "ללא קטגוריה" if there are items without category
-    const { data: nullCategoryData } = await supabase
+    const { data: nullCategoryData, error: qErr1 } = await supabase
       .from('shopping_items')
       .select('id')
       .is('category', null)
       .limit(1);
+    if (qErr1) throw new Error(qErr1.message);
 
     if (nullCategoryData && nullCategoryData.length > 0) {
       categories.add('ללא קטגוריה');
@@ -355,7 +357,7 @@ export async function getSuggestionsByPrefix(prefix: string): Promise<ShoppingIt
     const { data, error } = await supabase
       .from('shopping_items')
       .select('id, name, image_url, category')
-      .ilike('name', `${normalizedPrefix}%`)
+      .ilike('name', `${exactLike(normalizedPrefix)}%`)
       .order('name', { ascending: true })
       .limit(8);
 
@@ -485,7 +487,7 @@ export async function upsertShoppingItemImageByName(name: string, imageUrl: stri
     const { data: existing, error: findError } = await supabase
       .from('shopping_items')
       .select('id')
-      .ilike('name', normalizedName)
+      .ilike('name', exactLike(normalizedName))
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -558,7 +560,7 @@ export async function upsertShoppingItemImageByName(name: string, imageUrl: stri
           const { data: existingItem, error: fetchError } = await supabase
             .from('shopping_items')
             .select('id')
-            .ilike('name', normalizedName)
+            .ilike('name', exactLike(normalizedName))
             .order('created_at', { ascending: false })
             .limit(1)
             .maybeSingle();

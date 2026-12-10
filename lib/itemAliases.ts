@@ -1,4 +1,5 @@
 import { supabase } from './supabase';
+import { exactLike } from './likePattern';
 import { upsertShoppingItemToCatalog, forceUpdateShoppingItemByName } from './shoppingItems';
 
 export interface ItemAlias {
@@ -107,7 +108,7 @@ export async function findAlias(
     .from('item_aliases')
     .select('canonical_name, store_name, confirmed')
     .eq('local_user_id', userId)
-    .ilike('alias_name', norm)
+    .ilike('alias_name', exactLike(norm))
     .limit(1)
     .maybeSingle();
 
@@ -123,7 +124,7 @@ export async function findAlias(
       .from('grocery_items')
       .select('image_url')
       .in('list_id', lists.map(l => l.id))
-      .ilike('name', normalize(data.canonical_name))
+      .ilike('name', exactLike(normalize(data.canonical_name)))
       .not('image_url', 'is', null)
       .limit(1)
       .maybeSingle();
@@ -248,7 +249,7 @@ export async function upsertAlias(
         confirmed: true,
       })
       .eq('local_user_id', userId)
-      .ilike('alias_name', trimmed);
+      .ilike('alias_name', exactLike(trimmed));
     if (updateErr) throw new Error(updateErr.message);
     return;
   }
@@ -571,7 +572,7 @@ export async function updatePersonalItemDetails(
     .from('user_catalog_items')
     .select('id')
     .eq('local_user_id', userId)
-    .ilike('name', trimmed)
+    .ilike('name', exactLike(trimmed))
     .maybeSingle();
 
   if (existing) {
@@ -599,10 +600,11 @@ export async function updatePersonalItemDetails(
   }
 
   // 2. Update matching grocery_items for this user
-  const { data: lists } = await supabase
+  const { data: lists, error: qErr1 } = await supabase
     .from('grocery_lists')
     .select('id')
     .eq('local_user_id', userId);
+  if (qErr1) throw new Error(qErr1.message);
 
   if (lists?.length) {
     const groceryUpdates: Record<string, string> = {};
@@ -614,7 +616,7 @@ export async function updatePersonalItemDetails(
         .from('grocery_items')
         .update(groceryUpdates)
         .in('list_id', lists.map(l => l.id))
-        .ilike('name', trimmed);
+        .ilike('name', exactLike(trimmed));
     }
   }
 

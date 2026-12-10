@@ -1,11 +1,12 @@
 /**
- * Daily supermarket price refresh, run outside Vercel (GitHub Actions) because
+ * Daily supermarket price refresh, run outside Vercel (the home PC, via scripts/refresh-prices-local.ps1) because
  * Cheapersal must be queried one request at a time and a full run takes
  * minutes, longer than a serverless function may live.
  *
  *   npx tsx scripts/refresh-prices.ts
  *
- * Needs NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, CHEAPERSAL_API_KEY.
+ * Needs NEXT_PUBLIC_SUPABASE_URL + _ANON_KEY, SUPABASE_SERVICE_ROLE_KEY (server-only, never NEXT_PUBLIC_; the
+ * database only lets signed-in family members or the service role in) and CHEAPERSAL_API_KEY.
  */
 import { supabase } from '@/lib/supabase';
 import { refreshUserPrices, purgeOldPrices } from '@/lib/priceRefresh';

@@ -1,4 +1,6 @@
 import { supabase } from './supabase';
+import { exactLike } from './likePattern';
+import { fetchAllRows, fetchAllRowsIn } from './queryAll';
 import { getSpendingByMonth as getSpendingByMonthFromPrices, getAverageItemPrices, getItemPriceHistory, getStorePriceComparison, PricePoint, StorePriceComparison, MonthlySpending } from './itemPrices';
 import { chainFamily, prefsFromUserRow, ChainPrefs } from './chains';
 
@@ -16,10 +18,11 @@ async function batchGetCategoriesFromCatalog(names: string[]): Promise<Map<strin
   if (uniqueNames.length === 0) return result;
 
   try {
-    const { data } = await supabase
+    const { data, error: qErr1 } = await supabase
       .from('shopping_items')
       .select('name, category')
       .in('name', uniqueNames);
+    if (qErr1) throw new Error(qErr1.message);
 
     for (const row of data || []) {
       if (row.name && row.category) {
@@ -44,49 +47,50 @@ export interface LightDashboardStats {
  * Lightweight KPI stats — only 3 fast Supabase queries, no loops.
  */
 export async function getLightDashboardStats(userId: string): Promise<LightDashboardStats> {
-  try {
-    const [listsResult, spendingResult] = await Promise.all([
-      supabase
-        .from('grocery_lists')
-        .select('id')
-        .eq('local_user_id', userId)
-        .not('completed_at', 'is', null),
-      supabase
-        .from('item_prices')
-        .select('price')
-        .eq('local_user_id', userId),
-    ]);
+  // Throws on failure: the dashboard shows an error with "retry" instead of
+  // zeros that look like real numbers. Reads every row (no 1000-row cut-off).
+  const [completedLists, prices] = await Promise.all([
+    fetchAllRows<{ id: string }>((from, to) => supabase
+      .from('grocery_lists')
+      .select('id')
+      .eq('local_user_id', userId)
+      .not('completed_at', 'is', null)
+      .order('id')
+      .range(from, to)),
+    fetchAllRows<{ price: number | string }>((from, to) => supabase
+      .from('item_prices')
+      .select('id, price')
+      .eq('local_user_id', userId)
+      .order('id')
+      .range(from, to)),
+  ]);
 
-    const completedLists = listsResult.data || [];
-    const totalCompletedLists = completedLists.length;
+  const totalCompletedLists = completedLists.length;
 
-    let totalPurchasedItems = 0;
-    if (completedLists.length > 0) {
-      const listIds = completedLists.map(l => l.id);
-      const { data: items } = await supabase
-        .from('grocery_items')
-        .select('quantity')
-        .in('list_id', listIds)
-        .eq('purchased', true);
-      totalPurchasedItems = (items || []).reduce((sum, item) => sum + item.quantity, 0);
-    }
-
-    const totalSpending = Math.round(
-      (spendingResult.data || []).reduce((sum, r) => sum + Number(r.price), 0) * 100
-    ) / 100;
-
-    return {
-      totalPurchasedItems,
-      totalCompletedLists,
-      avgItemsPerList: totalCompletedLists > 0
-        ? Math.round((totalPurchasedItems / totalCompletedLists) * 10) / 10
-        : 0,
-      totalSpending,
-    };
-  } catch (error) {
-    console.error('Error getting light dashboard stats:', error);
-    return { totalPurchasedItems: 0, totalCompletedLists: 0, avgItemsPerList: 0, totalSpending: 0 };
+  let totalPurchasedItems = 0;
+  if (completedLists.length > 0) {
+    const items = await fetchAllRowsIn<{ quantity: number }>(completedLists.map((l) => l.id), (chunk, from, to) => supabase
+      .from('grocery_items')
+      .select('id, quantity')
+      .in('list_id', chunk)
+      .eq('purchased', true)
+      .order('id')
+      .range(from, to));
+    totalPurchasedItems = items.reduce((sum, item) => sum + item.quantity, 0);
   }
+
+  const totalSpending = Math.round(
+    prices.reduce((sum, r) => sum + Number(r.price), 0) * 100
+  ) / 100;
+
+  return {
+    totalPurchasedItems,
+    totalCompletedLists,
+    avgItemsPerList: totalCompletedLists > 0
+      ? Math.round((totalPurchasedItems / totalCompletedLists) * 10) / 10
+      : 0,
+    totalSpending,
+  };
 }
 
 export interface TopItem {
@@ -162,11 +166,12 @@ export async function getTopPurchasedItems(userId: string, limit: number = 10): 
 
     if (!listsError && completedLists?.length) {
       const listIds = completedLists.map(list => list.id);
-      const { data: items } = await supabase
+      const { data: items, error: qErr2 } = await supabase
         .from('grocery_items')
         .select('name, quantity')
         .in('list_id', listIds)
         .eq('purchased', true);
+      if (qErr2) throw new Error(qErr2.message);
 
       for (const item of items || []) {
         itemMap.set(item.name, (itemMap.get(item.name) || 0) + item.quantity);
@@ -204,11 +209,12 @@ export async function getTotalPurchasedItems(userId: string): Promise<number> {
 
     if (!listsError && completedLists?.length) {
       const listIds = completedLists.map(list => list.id);
-      const { data: items } = await supabase
+      const { data: items, error: qErr3 } = await supabase
         .from('grocery_items')
         .select('quantity')
         .in('list_id', listIds)
         .eq('purchased', true);
+      if (qErr3) throw new Error(qErr3.message);
       total += (items || []).reduce((sum, item) => sum + item.quantity, 0);
     }
 
@@ -261,11 +267,12 @@ export async function getCategoryDistribution(userId: string): Promise<CategoryD
 
     if (!listsError && completedLists?.length) {
       const listIds = completedLists.map(list => list.id);
-      const { data: items } = await supabase
+      const { data: items, error: qErr4 } = await supabase
         .from('grocery_items')
         .select('name, category, quantity')
         .in('list_id', listIds)
         .eq('purchased', true);
+      if (qErr4) throw new Error(qErr4.message);
 
       // Batch-lookup catalog categories for items missing a category
       const uncategorizedNames = (items || [])
@@ -330,31 +337,34 @@ export async function getMonthlyTrend(userId: string): Promise<MonthlyTrend[]> {
         if (!list.completed_at) continue;
         const date = new Date(list.completed_at);
         const monthYear = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-        const { data: items } = await supabase
+        const { data: items, error: qErr5 } = await supabase
           .from('grocery_items')
           .select('quantity')
           .eq('list_id', list.id)
           .eq('purchased', true);
+        if (qErr5) throw new Error(qErr5.message);
         const itemCount = items?.reduce((sum, item) => sum + item.quantity, 0) || 0;
         monthlyMap.set(monthYear, (monthlyMap.get(monthYear) || 0) + itemCount);
       }
     }
 
-    const { data: standaloneRecords } = await supabase
+    const { data: standaloneRecords, error: qErr6 } = await supabase
       .from('purchase_records')
       .select('id, purchase_date')
       .eq('local_user_id', userId)
       .is('grocery_list_id', null);
+    if (qErr6) throw new Error(qErr6.message);
 
     if (standaloneRecords) {
       for (const rec of standaloneRecords) {
         if (!rec.purchase_date) continue;
         const date = new Date(rec.purchase_date);
         const monthYear = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-        const { data: items } = await supabase
+        const { data: items, error: qErr7 } = await supabase
           .from('purchase_items')
           .select('quantity')
           .eq('purchase_record_id', rec.id);
+        if (qErr7) throw new Error(qErr7.message);
         const itemCount = items?.reduce((sum, item) => sum + (item.quantity ?? 1), 0) || 0;
         monthlyMap.set(monthYear, (monthlyMap.get(monthYear) || 0) + itemCount);
       }
@@ -406,11 +416,12 @@ export async function getAllPurchasedItemNames(userId: string): Promise<string[]
 
     if (!listsError && completedLists?.length) {
       const listIds = completedLists.map(list => list.id);
-      const { data: items } = await supabase
+      const { data: items, error: qErr8 } = await supabase
         .from('grocery_items')
         .select('name')
         .in('list_id', listIds)
         .eq('purchased', true);
+      if (qErr8) throw new Error(qErr8.message);
       (items || []).forEach(i => nameSet.add(i.name));
     }
 
@@ -443,31 +454,34 @@ export async function getItemMonthlyTrend(userId: string, itemName: string): Pro
         if (!list.completed_at) continue;
         const date = new Date(list.completed_at);
         const monthYear = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-        const { data: items } = await supabase
+        const { data: items, error: qErr9 } = await supabase
           .from('grocery_items')
           .select('quantity')
           .eq('list_id', list.id)
           .eq('purchased', true)
-          .ilike('name', itemName);
+          .ilike('name', exactLike(itemName));
+        if (qErr9) throw new Error(qErr9.message);
         const itemCount = items?.reduce((sum, item) => sum + item.quantity, 0) || 0;
         if (itemCount > 0) monthlyMap.set(monthYear, (monthlyMap.get(monthYear) || 0) + itemCount);
       }
     }
 
-    const { data: standaloneRecords } = await supabase
+    const { data: standaloneRecords, error: qErr10 } = await supabase
       .from('purchase_records')
       .select('id, purchase_date')
       .eq('local_user_id', userId)
       .is('grocery_list_id', null);
+    if (qErr10) throw new Error(qErr10.message);
 
     if (standaloneRecords) {
       for (const rec of standaloneRecords) {
         if (!rec.purchase_date) continue;
-        const { data: items } = await supabase
+        const { data: items, error: qErr11 } = await supabase
           .from('purchase_items')
           .select('quantity')
           .eq('purchase_record_id', rec.id)
-          .ilike('name', itemName);
+          .ilike('name', exactLike(itemName));
+        if (qErr11) throw new Error(qErr11.message);
         const itemCount = items?.reduce((sum, item) => sum + (item.quantity ?? 1), 0) || 0;
         if (itemCount > 0) {
           const date = new Date(rec.purchase_date);
@@ -509,32 +523,35 @@ export async function getCompletionTimelineByDay(userId: string): Promise<Comple
         if (!list.completed_at) continue;
         const d = new Date(list.completed_at);
         const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        const { data: items } = await supabase
+        const { data: items, error: qErr12 } = await supabase
           .from('grocery_items')
           .select('quantity')
           .eq('list_id', list.id)
           .eq('purchased', true);
+        if (qErr12) throw new Error(qErr12.message);
         const itemCount = items?.reduce((sum, item) => sum + item.quantity, 0) || 0;
         const current = dateMap.get(date) || { listCount: 0, totalItems: 0 };
         dateMap.set(date, { listCount: current.listCount + 1, totalItems: current.totalItems + itemCount });
       }
     }
 
-    const { data: standaloneRecords } = await supabase
+    const { data: standaloneRecords, error: qErr13 } = await supabase
       .from('purchase_records')
       .select('id, purchase_date')
       .eq('local_user_id', userId)
       .is('grocery_list_id', null);
+    if (qErr13) throw new Error(qErr13.message);
 
     if (standaloneRecords) {
       for (const rec of standaloneRecords) {
         if (!rec.purchase_date) continue;
         const d = new Date(rec.purchase_date);
         const date = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-        const { data: items } = await supabase
+        const { data: items, error: qErr14 } = await supabase
           .from('purchase_items')
           .select('quantity')
           .eq('purchase_record_id', rec.id);
+        if (qErr14) throw new Error(qErr14.message);
         const itemCount = items?.reduce((sum, item) => sum + (item.quantity ?? 1), 0) || 0;
         const current = dateMap.get(date) || { listCount: 0, totalItems: 0 };
         dateMap.set(date, { listCount: current.listCount, totalItems: current.totalItems + itemCount });
@@ -984,16 +1001,18 @@ export async function getListReconciliation(userId: string, listId: string): Pro
 
     if (!list) return null;
 
-    const { data: groceryItems } = await supabase
+    const { data: groceryItems, error: qErr15 } = await supabase
       .from('grocery_items')
       .select('id, name, quantity')
       .eq('list_id', listId);
+    if (qErr15) throw new Error(qErr15.message);
 
-    const { data: purchaseRecords } = await supabase
+    const { data: purchaseRecords, error: qErr16 } = await supabase
       .from('purchase_records')
       .select('id, store_name, total_amount')
       .eq('grocery_list_id', listId)
       .eq('local_user_id', userId);
+    if (qErr16) throw new Error(qErr16.message);
 
     if (!purchaseRecords?.length) {
       const planned = groceryItems || [];
@@ -1013,10 +1032,11 @@ export async function getListReconciliation(userId: string, listId: string): Pro
     }
 
     const recordIds = purchaseRecords.map(r => r.id);
-    const { data: purchaseItems } = await supabase
+    const { data: purchaseItems, error: qErr17 } = await supabase
       .from('purchase_items')
       .select('id, name, quantity, total_price, matched_grocery_item_id')
       .in('purchase_record_id', recordIds);
+    if (qErr17) throw new Error(qErr17.message);
 
     const planned = groceryItems || [];
     const purchased = purchaseItems || [];
@@ -1107,11 +1127,12 @@ export interface PlannedVsActualStats {
 
 export async function getPlannedVsActualStats(userId: string): Promise<PlannedVsActualStats> {
   try {
-    const { data: linkedRecords } = await supabase
+    const { data: linkedRecords, error: qErr18 } = await supabase
       .from('purchase_records')
       .select('grocery_list_id')
       .eq('local_user_id', userId)
       .not('grocery_list_id', 'is', null);
+    if (qErr18) throw new Error(qErr18.message);
 
     if (!linkedRecords?.length) {
       return { totalReconciled: 0, avgFulfillmentRate: 0, avgExtrasPerTrip: 0, totalPlannedSpent: null, totalActualSpent: null };
@@ -1154,11 +1175,12 @@ export interface StoreBasketComparison {
 
 export async function getStoreComparisonByBasket(userId: string): Promise<StoreBasketComparison[]> {
   try {
-    const { data: records } = await supabase
+    const { data: records, error: qErr19 } = await supabase
       .from('purchase_records')
       .select('store_name, total_amount')
       .eq('local_user_id', userId)
       .not('store_name', 'is', null);
+    if (qErr19) throw new Error(qErr19.message);
 
     if (!records?.length) return [];
 
@@ -1193,18 +1215,20 @@ export interface SpendingByCategory {
 
 export async function getSpendingByCategory(userId: string): Promise<SpendingByCategory[]> {
   try {
-    const { data: records } = await supabase
+    const { data: records, error: qErr20 } = await supabase
       .from('purchase_records')
       .select('id')
       .eq('local_user_id', userId);
+    if (qErr20) throw new Error(qErr20.message);
 
     if (!records?.length) return [];
 
     const recordIds = records.map(r => r.id);
-    const { data: purchaseItems } = await supabase
+    const { data: purchaseItems, error: qErr21 } = await supabase
       .from('purchase_items')
       .select('name, total_price, matched_grocery_item_id')
       .in('purchase_record_id', recordIds);
+    if (qErr21) throw new Error(qErr21.message);
 
     if (!purchaseItems?.length) return [];
 
@@ -1216,10 +1240,11 @@ export async function getSpendingByCategory(userId: string): Promise<SpendingByC
     const groceryCategoryMap = new Map<string, string>(); // grocery_item_id → category
 
     if (matchedIds.length > 0) {
-      const { data: groceryItems } = await supabase
+      const { data: groceryItems, error: qErr22 } = await supabase
         .from('grocery_items')
         .select('id, name, category')
         .in('id', matchedIds);
+      if (qErr22) throw new Error(qErr22.message);
 
       // Collect grocery items that have no category so we can batch-lookup from catalog
       const groceryItemsNeedingCatalog = (groceryItems || []).filter(gi => !gi.category);
@@ -1287,12 +1312,13 @@ export interface RecentReconciliation {
 
 export async function getRecentReconciliations(userId: string, limit: number = 10): Promise<RecentReconciliation[]> {
   try {
-    const { data: records } = await supabase
+    const { data: records, error: qErr23 } = await supabase
       .from('purchase_records')
       .select('grocery_list_id')
       .eq('local_user_id', userId)
       .not('grocery_list_id', 'is', null)
       .order('created_at', { ascending: false });
+    if (qErr23) throw new Error(qErr23.message);
 
     if (!records?.length) return [];
 
@@ -1336,32 +1362,42 @@ export interface StoreMissingStats {
  */
 export async function getMissingItemsByStore(userId: string): Promise<StoreMissingStats[]> {
   try {
-    const { data: records } = await supabase
+    const { data: records, error: qErr24 } = await supabase
       .from('purchase_records')
       .select('grocery_list_id, store_name')
       .eq('local_user_id', userId)
       .not('grocery_list_id', 'is', null)
       .not('store_name', 'is', null);
+    if (qErr24) throw new Error(qErr24.message);
 
     if (!records?.length) return [];
 
     const storeMap = new Map<string, { totalMissed: number; trips: number }>();
 
-    const processedListIds = new Set<string>();
-
+    // One reconciliation per list (each is ~4 queries), at most 6 at a time,
+    // instead of one after another for every (list, store) pair.
+    const pairs = new Map<string, { listId: string; store: string }>();
     for (const rec of records) {
       if (!rec.grocery_list_id || !rec.store_name) continue;
-      const key = `${rec.grocery_list_id}_${rec.store_name}`;
-      if (processedListIds.has(key)) continue;
-      processedListIds.add(key);
+      pairs.set(`${rec.grocery_list_id}_${rec.store_name}`, { listId: rec.grocery_list_id, store: rec.store_name });
+    }
+    const listIds = [...new Set([...pairs.values()].map((p) => p.listId))];
+    const missedByList = new Map<string, number | null>();
+    const CONCURRENCY = 6;
+    for (let i = 0; i < listIds.length; i += CONCURRENCY) {
+      await Promise.all(listIds.slice(i, i + CONCURRENCY).map(async (listId) => {
+        const recon = await getListReconciliation(userId, listId);
+        missedByList.set(listId, recon ? recon.notPurchased.length : null);
+      }));
+    }
 
-      const recon = await getListReconciliation(userId, rec.grocery_list_id);
-      if (!recon) continue;
-
-      const cur = storeMap.get(rec.store_name) || { totalMissed: 0, trips: 0 };
-      cur.totalMissed += recon.notPurchased.length;
+    for (const { listId, store } of pairs.values()) {
+      const missed = missedByList.get(listId);
+      if (missed == null) continue;
+      const cur = storeMap.get(store) || { totalMissed: 0, trips: 0 };
+      cur.totalMissed += missed;
       cur.trips += 1;
-      storeMap.set(rec.store_name, cur);
+      storeMap.set(store, cur);
     }
 
     return Array.from(storeMap.entries())

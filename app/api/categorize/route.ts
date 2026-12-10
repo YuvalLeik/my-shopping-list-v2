@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { CATEGORIES } from '@/lib/categories';
-import { allowRequest, rateKey } from '@/lib/rateLimit';
+import { allowRequest } from '@/lib/rateLimit';
+import { requireFamily } from '@/lib/serverAuth';
 
 // Last-resort categorizer for names the history lookup and keyword dictionary
 // both missed. Results are cached client-side into shopping_items, so each
@@ -13,6 +14,8 @@ const MAX_NAMES = 40;
 const ASSIGNABLE = CATEGORIES.filter((c) => c !== 'ללא קטגוריה');
 
 export async function POST(request: NextRequest) {
+  const auth = await requireFamily(request);
+  if (auth instanceof NextResponse) return auth;
   const apiKey = process.env.GOOGLE_GEMINI_API_KEY;
   if (!apiKey) return NextResponse.json({ categories: {} });
 
@@ -27,7 +30,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: 'Invalid JSON' }, { status: 400 });
   }
   if (names.length === 0) return NextResponse.json({ categories: {} });
-  if (!allowRequest(rateKey(request), MAX_CALLS_PER_DAY)) return NextResponse.json({ categories: {} });
+  if (!allowRequest(`categorize:${auth.authUserId}`, MAX_CALLS_PER_DAY)) return NextResponse.json({ categories: {} });
 
   const prompt = `You categorize Israeli supermarket products (names are in Hebrew).
 Allowed categories (use the exact Hebrew string): ${ASSIGNABLE.map((c) => `"${c}"`).join(', ')}.
