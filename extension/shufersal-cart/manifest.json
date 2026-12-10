@@ -1,14 +1,15 @@
 {
   "manifest_version": 3,
   "name": "רשימת קניות ← שופרסל",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "Fills your Shufersal Online cart from the family shopping list, in your own signed-in tab. Stores no passwords.",
   "minimum_chrome_version": "116",
   "permissions": ["storage"],
   "host_permissions": [
     "https://my-shopping-list-v2.vercel.app/*",
     "http://localhost:3000/*",
-    "http://localhost:3011/*"
+    "http://localhost:3011/*",
+    "https://*.vercel.app/*"
   ],
   "background": { "service_worker": "background.js" },
   "content_scripts": [

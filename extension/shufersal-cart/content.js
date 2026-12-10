@@ -8,9 +8,13 @@
     return new Promise(function (resolve) { chrome.runtime.sendMessage(msg, resolve); });
   }
 
+  var stashError = null;
+
   function go() {
     ShufersalFill.start({
       loadList: function () {
+        // The app link was refused (an address the extension doesn't trust): say so instead of staying silent.
+        if (stashError) return Promise.resolve({ error: 'unknownApp' });
         return send({ type: 'fetchList' }).then(function (r) { return !r || r.none ? null : r; });
       },
       clear: function () { send({ type: 'clear' }); },
@@ -27,7 +31,10 @@
   var m = location.hash.match(/^#shoplist=([^&]+)&src=([^&]+)$/);
   if (m) {
     history.replaceState(null, '', location.pathname + location.search);
-    chrome.runtime.sendMessage({ type: 'stash', token: decodeURIComponent(m[1]), src: decodeURIComponent(m[2]) }, start);
+    chrome.runtime.sendMessage({ type: 'stash', token: decodeURIComponent(m[1]), src: decodeURIComponent(m[2]) }, function (r) {
+      if (!r || r.error) stashError = (r && r.error) || 'failed';
+      start();
+    });
   } else {
     start();
   }

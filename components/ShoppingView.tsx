@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import { ShoppingCart, Ban, ChevronDown, Plus, CheckCircle2, Pencil } from 'lucide-react';
+import { ShoppingCart, Ban, ChevronDown, Plus, CheckCircle2, Pencil, Trash2, Loader2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { t } from '@/lib/translations';
 import type { GroceryItem } from '@/lib/groceryItems';
@@ -23,6 +23,10 @@ interface ShoppingViewProps {
   updatingItemId: string | null;
   onToggleCollected: (item: GroceryItem) => void;
   onToggleUnavailable: (item: GroceryItem) => void;
+  onDeleteItem: (itemId: string) => void;
+  onDeleteAll: () => void;
+  deletingItemId: string | null;
+  bulkDeleting: boolean;
   onAddItem: () => void;
   onFinish: () => void;
   onBackToEdit: () => void;
@@ -37,6 +41,8 @@ function ShoppingItemRow({
   busy,
   onToggle,
   onUnavailable,
+  onDelete,
+  deleting,
 }: {
   item: GroceryItem;
   variant: 'pending' | 'collected' | 'unavailable';
@@ -44,6 +50,8 @@ function ShoppingItemRow({
   busy: boolean;
   onToggle: () => void;
   onUnavailable?: () => void;
+  onDelete?: () => void;
+  deleting?: boolean;
 }) {
   const rowStyles =
     variant === 'collected'
@@ -124,6 +132,20 @@ function ShoppingItemRow({
           <Ban className="h-5 w-5" />
         </button>
       )}
+
+      {/* Remove from the list (not collected rows: those are already bought) */}
+      {variant !== 'collected' && onDelete && (
+        <button
+          type="button"
+          onClick={(e) => { e.stopPropagation(); if (!busy && !deleting) onDelete(); }}
+          disabled={deleting}
+          title={t.delete}
+          aria-label={t.delete}
+          className="flex-shrink-0 p-2.5 rounded-lg text-slate-300 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20 transition-colors disabled:opacity-60"
+        >
+          {deleting ? <Loader2 className="h-5 w-5 animate-spin" /> : <Trash2 className="h-5 w-5" />}
+        </button>
+      )}
     </div>
   );
 }
@@ -140,6 +162,10 @@ export default function ShoppingView({
   updatingItemId,
   onToggleCollected,
   onToggleUnavailable,
+  onDeleteItem,
+  onDeleteAll,
+  deletingItemId,
+  bulkDeleting,
   onAddItem,
   onFinish,
   onBackToEdit,
@@ -184,6 +210,18 @@ export default function ShoppingView({
               {unavailable.length > 0 ? ` · ${unavailable.length} ${t.unavailableShort}` : ''}
             </p>
           </div>
+          {items.length > 0 && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={onDeleteAll}
+              disabled={bulkDeleting}
+              className="flex-shrink-0 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/20"
+            >
+              {bulkDeleting ? <Loader2 className="h-4 w-4 me-1 animate-spin" /> : <Trash2 className="h-4 w-4 me-1" />}
+              {t.deleteAll}
+            </Button>
+          )}
           <Button variant="ghost" size="sm" onClick={onBackToEdit} className="flex-shrink-0 text-slate-500">
             <Pencil className="h-4 w-4 me-1" />
             {t.backToEditing}
@@ -261,6 +299,8 @@ export default function ShoppingView({
                       busy={updatingItemId === item.id}
                       onToggle={() => onToggleCollected(item)}
                       onUnavailable={() => onToggleUnavailable(item)}
+                      onDelete={() => onDeleteItem(item.id)}
+                      deleting={deletingItemId === item.id || bulkDeleting}
                     />
                   ))}
                 </div>
@@ -291,6 +331,8 @@ export default function ShoppingView({
                     unitPrice={unitPrice(item)}
                     busy={updatingItemId === item.id}
                     onToggle={() => onToggleUnavailable(item)}
+                    onDelete={() => onDeleteItem(item.id)}
+                    deleting={deletingItemId === item.id || bulkDeleting}
                   />
                 ))}
               </div>

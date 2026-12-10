@@ -68,6 +68,8 @@ export const t = {
   deleteSelected: (n: number) => `מחק נבחרים (${n})`,
   confirmDeleteSelected: (n: number) => `למחוק ${n} פריטים?`,
   itemsDeleted: (n: number) => `${n} פריטים נמחקו`,
+  deleteAll: 'מחק הכל',
+  confirmDeleteAll: (n: number) => `למחוק את כל ${n} הפריטים ברשימה? אי אפשר לבטל.`,
   totalCostOptional: 'סה״כ עלות (אופציונלי) ₪',
   totalCost: 'עלות כוללת',
   addCost: 'הוסף עלות',

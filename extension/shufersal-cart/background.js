@@ -9,6 +9,9 @@ const APP_ORIGINS = [
   'http://localhost:3000',
   'http://localhost:3011',
 ];
+// This project's Vercel preview deployments (per-commit and per-branch URLs).
+const PREVIEW_ORIGIN = /^https:\/\/my-shopping-list-v2-[a-z0-9-]+-yuval-leikins-projects\.vercel\.app$/;
+const isAppOrigin = (src) => typeof src === 'string' && (APP_ORIGINS.includes(src) || PREVIEW_ORIGIN.test(src));
 const LINK_TTL_MS = 10 * 60_000;
 const key = (tabId) => `tab:${tabId}`;
 
@@ -17,7 +20,7 @@ async function handle(msg, sender) {
   if (tabId == null || !sender.url?.startsWith('https://www.shufersal.co.il/')) return { error: 'bad sender' };
 
   if (msg.type === 'stash') {
-    if (!APP_ORIGINS.includes(msg.src) || typeof msg.token !== 'string' || msg.token.length > 1000) {
+    if (!isAppOrigin(msg.src) || typeof msg.token !== 'string' || msg.token.length > 1000) {
       return { error: 'unknown app' };
     }
     await chrome.storage.session.set({ [key(tabId)]: { token: msg.token, src: msg.src, at: Date.now() } });
@@ -32,6 +35,7 @@ async function handle(msg, sender) {
   if (msg.type === 'fetchList') {
     const stash = (await chrome.storage.session.get(key(tabId)))[key(tabId)];
     if (!stash) return { none: true };
+    if (!isAppOrigin(stash.src)) return { error: 'unknown app' };
     if (Date.now() - stash.at > LINK_TTL_MS) {
       await chrome.storage.session.remove(key(tabId));
       return { error: 'expired' };

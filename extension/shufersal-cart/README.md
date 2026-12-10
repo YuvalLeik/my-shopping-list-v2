@@ -25,7 +25,8 @@ Chrome tab where you are already signed in to Shufersal.
 - **One use.** The link is discarded when you press "הוסיפו לסל" or close the
   banner or tab.
 - **Narrow permissions.** It runs only on `www.shufersal.co.il/online/*`, talks
-  only to the app's own addresses (listed in `manifest.json`), and only calls
+  only to the app's own addresses (production, localhost and this project's
+  Vercel preview addresses, checked in `background.js`), and only calls
   Shufersal's product search and add-to-cart. It never opens checkout,
   payment or account pages.
 - It only adds; it never removes or changes what is already in your cart.

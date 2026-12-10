@@ -1884,6 +1884,13 @@ export default function Home() {
                 updatingItemId={updatingItemId}
                 onToggleCollected={handleTogglePurchased}
                 onToggleUnavailable={handleToggleUnavailable}
+                onDeleteItem={handleDeleteItem}
+                onDeleteAll={() => {
+                  setSelectedItemIds(new Set(items.map((i) => i.id)));
+                  setShowBulkDeleteConfirm(true);
+                }}
+                deletingItemId={deletingItemId}
+                bulkDeleting={bulkDeleting}
                 onAddItem={() => handleOpenAddItemDialog()}
                 onFinish={() => { setCompleteListTotalCost(''); setShowCompleteDialog(true); }}
                 onBackToEdit={handleBackToEdit}
@@ -2782,12 +2789,14 @@ export default function Home() {
       </AlertDialog>
 
       {/* Bulk Delete Selected Items Confirmation Dialog */}
-      <AlertDialog open={showBulkDeleteConfirm} onOpenChange={setShowBulkDeleteConfirm}>
+      <AlertDialog open={showBulkDeleteConfirm} onOpenChange={(open) => { setShowBulkDeleteConfirm(open); if (!open && uiMode === 'shop' && !bulkDeleting) clearSelection(); }}>
         <AlertDialogContent className="[dir=rtl]:text-right">
           <AlertDialogHeader>
             <AlertDialogTitle>{t.delete}</AlertDialogTitle>
             <AlertDialogDescription>
-              {t.confirmDeleteSelected(selectedItemIds.size)}
+              {items.length > 0 && selectedItemIds.size === items.length
+                ? t.confirmDeleteAll(items.length)
+                : t.confirmDeleteSelected(selectedItemIds.size)}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter className="[dir=rtl]:flex-row-reverse">
